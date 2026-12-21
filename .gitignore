@@ -1,0 +1,16 @@
+.gradle/
+build/
+run*/
+.idea/
+*.log
+
+# Dados e documentos operacionais locais
+docs/piloto/
+docs/ensaio-*.txt
+PLANO.md
+config/
+world/
+*.sqlite*
+.env*
+*.jar
+!gradle/wrapper/gradle-wrapper.jar

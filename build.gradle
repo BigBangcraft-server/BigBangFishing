@@ -1,0 +1,100 @@
+buildscript {
+    if (project.hasProperty('shopLab')) {
+        repositories { gradlePluginPortal() }
+        dependencies { classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0' }
+    }
+}
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version '1.17.21'
+}
+group = 'com.bigbangcraft'
+def pilotBuild = project.hasProperty('pilot')
+version = pilotBuild ? '0.3.1+piloto.1' : '0.3.1'
+
+repositories { mavenCentral() }
+
+sourceSets {
+    preview {
+        compileClasspath += main.compileClasspath
+        runtimeClasspath += main.runtimeClasspath
+    }
+    gametest {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
+loom {
+    mods {
+        bigbangfishing { sourceSet sourceSets.main }
+        fishing_preview { sourceSet sourceSets.preview }
+        fishing_tests { sourceSet sourceSets.gametest }
+    }
+    runs {
+        preview {
+            client()
+            source sourceSets.preview
+            runDir 'run-preview'
+            vmArg '-Xmx1500m'
+            vmArg "-Dpreview.visual=${project.hasProperty('visual')}"
+            programArgs '--width', '1000', '--height', '600'
+        }
+        gametest {
+            server()
+            source sourceSets.gametest
+            runDir (pilotBuild ? 'run-pilot-lab' : 'run-gametest')
+            if (pilotBuild) vmArg '-DtestPilot=true'
+            vmArg '-Dfabric-api.gametest'
+            vmArg "-Dfabric-api.gametest.report-file=${projectDir}/build/gametest.xml"
+        }
+    }
+}
+dependencies {
+    compileOnly 'net.luckperms:api:5.4'
+    minecraft 'com.mojang:minecraft:1.21.1'
+    mappings loom.officialMojangMappings()
+    modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.116.19+1.21.1'
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+tasks.withType(JavaCompile).configureEach { options.release = 21; options.encoding = 'UTF-8' }
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+test { useJUnitPlatform() }
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'pilot', pilotBuild
+    filesMatching('fabric.mod.json') { expand version:project.version, pilot:pilotBuild }
+}
+if (pilotBuild) {
+    if (project.hasProperty('shopLab')) throw new GradleException('Use laboratórios separados')
+    tasks.named('runGametest') {
+        doFirst {
+            def f = file('run-pilot-lab/config/bigbangfishing-pilot.txt')
+            f.parentFile.mkdirs()
+            if (!f.exists()) f.text = '137ecf64-e08e-4b4e-b7ee-e7e04112f399'
+        }
+    }
+}
+
+// Only the isolated preview client sees this resource subset. No client classes in the server JAR.
+tasks.named('processPreviewResources') {
+    inputs.property 'visual', project.hasProperty('visual')
+    if (project.hasProperty('visual')) {
+        from('../BigMinecraftAddons/src/client/resources') {
+            include 'assets/minecraft/models/item/fishing_rod.json'
+            include 'assets/bigminecraftaddons/models/item/fishing/**'
+            include 'assets/bigminecraftaddons/textures/item/fishing/**'
+        }
+    }
+}
+
+// Optional dedicated-server integration lab only. Never package the providers.
+if (project.hasProperty('shopLab')) {
+    apply from: 'gradle/shop-lab.gradle'
+}

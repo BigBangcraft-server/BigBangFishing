@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"bigbangfishing","name":"BigBang Fishing","version":"${version}","custom":{"bigbangfishing:pilot":"${pilot}"},"environment":"server","entrypoints":{"main":["com.bigbangcraft.fishing.Fishing"]},"depends":{"minecraft":"1.21.1","java":">=21","fabricloader":">=0.20.1","fabric-api":"*"}}

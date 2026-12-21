@@ -1,0 +1,26 @@
+apply plugin: 'org.jetbrains.kotlin.jvm'
+repositories {
+    mavenLocal { content { includeGroup 'br.com.bigbangcraft' } }
+    maven { url = 'https://api.modrinth.com/maven'; content { includeGroup 'maven.modrinth' } }
+    maven { url = 'https://maven.wispforest.io/releases/'; content { includeGroupAndSubgroups 'io.wispforest' } }
+}
+dependencies {
+    modRuntimeOnly files('build/integrations/bigbangdungeon-1.7.4+pesca.1.jar',
+        '../BigBangSafari/build/libs/bigbangsafari-0.1.2.jar',
+        'build/visual/big-minecraft-addons-0.8.6+pesca.1.jar')
+    modRuntimeOnly 'br.com.bigbangcraft:bigbang-instances:1.0.0'
+    modRuntimeOnly 'maven.modrinth:cobblemon:1.8.4F'
+    modRuntimeOnly 'net.fabricmc:fabric-language-kotlin:1.13.6+kotlin.2.2.20'
+    modRuntimeOnly 'io.wispforest:owo-lib:0.12.15.4+1.21'
+    runtimeOnly 'org.xerial:sqlite-jdbc:3.46.0.0'
+    runtimeOnly 'org.graalvm.js:js:22.3.0'
+    runtimeOnly 'org.mongodb:mongodb-driver-sync:4.10.2'
+    minecraftServerRuntimeLibraries 'com.ibm.icu:icu4j:71.1'
+}
+loom.runs.gametest {
+    runDir 'run-shop-lab'
+    vmArg '-DshopLab=true'
+    vmArg '-Xmx3G'
+}
+// owo asks on stdin even during Fabric GameTest. Leave the agreement unset.
+tasks.named('runGametest') { standardInput = new ByteArrayInputStream('false\n'.bytes) }
