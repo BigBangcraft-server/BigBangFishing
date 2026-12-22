@@ -132,7 +132,18 @@ public final class Fishing implements ModInitializer {
   }
 
   java.util.function.BiConsumer<ServerPlayer, String> actionBar =
-      (p, msg) -> p.displayClientMessage(Component.literal(msg), true);
+      (p, msg) -> p.displayClientMessage(bar(msg, msg.startsWith("Pescando.") ? db.get(p.getUUID()).count() : 0), true);
+
+  static Component bar(String msg, int count) {
+    if (msg.startsWith("Pescando.")) {
+      return Component.literal("Pescando").withColor(Menus.AQUA)
+          .append(Component.literal(msg.substring("Pescando".length())).withColor(Menus.GOLD))
+          .append(Component.literal("   •   ").withColor(0x94ACBC))
+          .append(Component.literal(Menus.fishCount(count)).withColor(0xFFFFFF));
+    }
+    int color = msg.equals(Session.FULL) ? Menus.GOLD : msg.equals(STOP) ? Menus.CORAL : Menus.GREEN;
+    return Component.literal(msg).withColor(color);
+  }
 
   void notifyPlayer(ServerPlayer p, String msg) {
     if (!p.hasDisconnected()) actionBar.accept(p, msg);

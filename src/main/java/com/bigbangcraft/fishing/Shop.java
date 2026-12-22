@@ -45,6 +45,28 @@ final class Shop {
     };
   }
 
+  record Availability(int units, int remaining, int daily, long missing, boolean noRoom) {}
+
+  int remaining(Account account, Rules.Offer offer, String date) {
+    if (date.compareTo(account.day) < 0) return 0;
+    boolean ticket = offer.provider().equals("dungeon");
+    int used = ticket ? account.expeditionTickets : account.tickets;
+    int cap = ticket ? rules.dungeonDaily : rules.safariDaily;
+    return Math.max(0, cap - (date.equals(account.day) ? used : 0));
+  }
+
+  Availability availability(Account account, Rules.Offer offer, int free) {
+    boolean ticket = offer.provider().equals("dungeon");
+    int daily = ticket ? rules.dungeonDaily : rules.safariDaily;
+    int left = remaining(account, offer, today());
+    int size = offer.quantity();
+    int batches = (int) Math.min(account.tokens / offer.cost(), left / size);
+    if (ticket) batches = Math.min(batches, free / size);
+    int units = account.pending == null && offer.enabled() && open(offer.provider()) ? batches * size : 0;
+    return new Availability(units, left, daily, Math.max(0L, offer.cost() - account.tokens),
+        ticket && free < size);
+  }
+
   String buy(UUID id, long revision, String offer, Rod rod, Consumer<String> tell) {
     var a = db.get(id);
     if (a.pending != null || a.revision != revision)
@@ -98,12 +120,9 @@ final class Shop {
     boolean same = date.equals(a.day), money = offer.equals("money");
     if (money && (total <= 0 || total > rules.moneyDaily - (same ? a.paid : 0)))
       return "Cesto vazio ou limite diário excedido.";
-    boolean dungeon = provider.equals("dungeon");
     int price = money ? 0 : selection.cost();
     int quantity = money ? 0 : selection.quantity();
-    int used = dungeon ? a.expeditionTickets : a.tickets;
-    int daily = dungeon ? rules.dungeonDaily : rules.safariDaily;
-    if (!money && (a.tokens < price || quantity > daily - (same ? used : 0)))
+    if (!money && (a.tokens < price || quantity > remaining(a, selection, date)))
       return "Fichas insuficientes ou limite diário.";
     var order =
         new Account.Order(UUID.randomUUID(), provider, money ? total : quantity, price, date);

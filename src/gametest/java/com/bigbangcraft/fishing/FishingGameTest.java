@@ -208,6 +208,23 @@ public final class FishingGameTest implements FabricGameTest {
                 g.sessions.get(p).full);
           });
     }
+    h.runAfterDelay(114, () -> {
+      run.accept("pesca cesto");
+      var menu = p.containerMenu;
+      var header = menu.getSlot(4).getItem().getHoverName();
+      h.assertTrue(header.getString().equals("4 peixes no cesto")
+          && header.getStyle().getColor().getValue() == Menus.CORAL, "total e aviso de lotação");
+      h.assertTrue(menu.getSlot(6).getItem().getHoverName().getString().contains("Total do cesto")
+          && menu.getSlot(11).getItem().is(Items.COD)
+          && menu.getSlot(13).getItem().is(Items.SALMON)
+          && menu.getSlot(15).getItem().is(Items.TROPICAL_FISH), "valor e espécies");
+      var bar = Fishing.bar("Pescando...", 1234);
+      h.assertTrue(bar.getString().contains("1.234 peixes")
+          && bar.getStyle().getColor().getValue() == Menus.AQUA, "barra e total");
+      h.assertTrue(Menus.room(19999, 10000).equals("9.999 acima do limite")
+          && Menus.fishCount(1).equals("1 peixe"), "excedente e singular");
+      p.closeContainer();
+    });
     h.runAfterDelay(
         128,
         () -> {
@@ -410,13 +427,13 @@ public final class FishingGameTest implements FabricGameTest {
                 g.command(vip, "menu");
                 h.assertTrue(
                     vip.containerMenu
-                        .getSlot(12)
+                        .getSlot(2)
                         .getItem()
                         .get(net.minecraft.core.component.DataComponents.LORE)
                         .lines()
                         .getFirst()
                         .getString()
-                        .contains("19999/10000"),
+                        .contains("Limite: 10.000"),
                     "UI acima do limite");
                 groups.add("bmc_vip_aurora_v1");
               });
@@ -472,11 +489,63 @@ public final class FishingGameTest implements FabricGameTest {
               Fishing.LOG.info("BOIA 800 ticks • estável, sem loot, sem XP, céu e chão recusados");
               h.runAfterDelay(4, () -> {
                 h.assertTrue(g.casts.isEmpty() && g.sessions.isEmpty(), "sem sessão órfã");
+                var demo = h.makeMockServerPlayerInLevel();
+                demo.setPos(start);
+                RodItems.give(g.db, demo);
+                g.groups = uuid -> Set.of("bmc_vip_mare_v1");
+                g.db.edit(demo.getUUID(), a -> {
+                  a.basket.put("sardinha", 29);
+                  a.basket.put("robalo", 5);
+                  a.basket.put("dourado", 1);
+                });
+                for (String keyName : List.of("menu", "cesto")) {
+                  var view = new Menus(g, demo).build(keyName);
+                  h.assertTrue(view.title.contains("35 peixes")
+                      && view.cards.getFirst().get("label").equals("35 peixes no cesto")
+                      && view.cards.stream().anyMatch(card -> card.containsValue("Saldo: 0 fichas • Após vender: 45 fichas"))
+                      && view.cards.stream().anyMatch(card -> card.containsValue("Total do cesto: 45 fichas")),
+                      "total, saldo e valor separados");
+                  snapshot(view, keyName);
+                }
+                var real = g.shop;
+                g.rules = new Rules();
+                g.shop = new Shop(g.db, g.rules, new Shop.Gateway() {
+                  public boolean supports(String key) { return true; }
+                  public java.util.concurrent.CompletableFuture<Shop.Result> send(UUID u, Account.Order order) {
+                    throw new AssertionError("a prévia não deve comprar");
+                  }
+                }, Runnable::run);
+                var locked = new Menus(g, demo).build("loja");
+                h.assertTrue(!locked.actions.containsKey("slot_12") && !locked.actions.containsKey("slot_14")
+                    && locked.cards.toString().contains("Faltam 300 fichas")
+                    && locked.cards.toString().contains("Faltam 600 fichas"), "fichas insuficientes");
+                snapshot(locked, "loja");
+                g.db.edit(demo.getUUID(), a -> a.tokens = 900);
+                var rich = new Menus(g, demo).build("loja");
+                h.assertTrue(rich.actions.containsKey("slot_12") && rich.actions.containsKey("slot_14")
+                    && rich.cards.toString().contains("Total do cesto: 45 fichas")
+                    && rich.cards.toString().contains("Saldo: 900 fichas • Após vender: 945 fichas")
+                    && g.db.get(demo.getUUID()).tokens == 900
+                    && rich.cards.toString().contains("Pode comprar agora: 1"), "ofertas disponíveis");
+                snapshot(rich, "loja-com-saldo");
+                g.shop = real;
+                g.rules = r;
+                g.groups = old;
                 h.succeed();
               });
             });
               });
         });
+  }
+
+  private void snapshot(Menus.Page view, String key) {
+    for (var card : view.cards) {
+      if (card.get("label").length() > 96 || card.get("description").length() > 240
+          || card.values().stream().anyMatch(value -> value.contains("\n") || value.contains("\r")))
+        throw new AssertionError("Cartão incompatível com o celular: " + key);
+    }
+    Store.save(java.nio.file.Path.of("../build/" + key + ".json"),
+        Map.of("title", view.title, "cards", view.cards, "actions", view.actions.keySet()));
   }
 
   // Development names only. Schedule one check at a time to avoid growing the

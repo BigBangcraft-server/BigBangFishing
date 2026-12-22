@@ -35,15 +35,40 @@ final class Menus {
     new Menus(game, p).open(page);
   }
 
+  static String number(long n) {
+    return java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag("pt-BR")).format(n);
+  }
+
+  static String fishCount(int count) {
+    return number(count) + (count == 1 ? " peixe" : " peixes");
+  }
+
+  static String room(int count, int limit) {
+    if (count > limit) return number(count - limit) + " acima do limite";
+    if (count == limit) return "Cesto cheio";
+    return number(limit - count) + (limit - count == 1 ? " vaga livre" : " vagas livres");
+  }
+
+  static String tokens(long n) {
+    return number(n) + (n == 1 ? " ficha" : " fichas");
+  }
+
+  static final int AQUA = 0x58E5DC, GOLD = 0xFFD073, GREEN = 0x98EBAD, CORAL = 0xFF9482;
+
   final class Page {
     final String title;
-    final SimpleContainer items = new SimpleContainer(27);
+    final SimpleContainer items;
     final List<Map<String, String>> cards = new ArrayList<>();
     final Map<String, Runnable> actions = new LinkedHashMap<>();
     boolean used;
 
     Page(String title) {
+      this(title, false);
+    }
+
+    Page(String title, boolean large) {
       this.title = title;
+      items = new SimpleContainer(large ? 36 : 27);
     }
 
     boolean valid() {
@@ -56,14 +81,21 @@ final class Menus {
     }
 
     void add(int slot, Item item, String label, String detail, Runnable task) {
+      add(slot, item, label, detail, task, task == null ? GOLD : AQUA);
+    }
+
+    void add(int slot, Item item, String label, String detail, Runnable task, int color) {
       String key = slot == 26 ? "back" : "slot_" + slot;
       var stack = new ItemStack(item);
       if (item == Items.FISHING_ROD)
         stack.set(
             DataComponents.CUSTOM_MODEL_DATA,
             new net.minecraft.world.item.component.CustomModelData(RodItems.MODEL));
-      stack.set(DataComponents.CUSTOM_NAME, Component.literal(label));
-      stack.set(DataComponents.LORE, new ItemLore(List.of(Component.literal(detail))));
+      stack.set(DataComponents.CUSTOM_NAME, Component.literal(label)
+          .withStyle(style -> style.withBold(true).withItalic(false).withColor(color)));
+      stack.set(DataComponents.LORE, new ItemLore(Arrays.stream(detail.split(" • |\n"))
+          .<Component>map(line -> Component.literal(line)
+              .withStyle(style -> style.withColor(0xD4E4F2).withItalic(false))).toList()));
       items.setItem(slot, stack);
       cards.add(
           Map.of(
@@ -110,7 +142,8 @@ final class Menus {
       p.openMenu(
           new SimpleMenuProvider(
               (window, inv, owner) ->
-                  new ChestMenu(MenuType.GENERIC_9x3, window, inv, items, 3) {
+                  new ChestMenu(items.getContainerSize() == 36 ? MenuType.GENERIC_9x4 : MenuType.GENERIC_9x3,
+                      window, inv, items, items.getContainerSize() / 9) {
                     @Override
                     public ItemStack quickMoveStack(Player who, int slot) {
                       return ItemStack.EMPTY;
@@ -126,12 +159,13 @@ final class Menus {
                       if (p.containerMenu == this) sendAllDataToRemote();
                     }
                   },
-              Component.literal(title)));
+              Component.literal(title).withColor(0x07565E)));
     }
   }
 
   void confirm(String offer, String detail, String back) {
     Page page = new Page("Confirmar operação");
+    page.add(4, Items.PAPER, "Confira antes de confirmar", detail, null);
     page.add(
         11,
         Items.LIME_DYE,
@@ -151,27 +185,47 @@ final class Menus {
   }
 
   void open(String name) {
+    build(name).show();
+  }
+
+  Page build(String name) {
     int limitNow = game.capacity(id);
+    int count = a.count();
+    String total = fishCount(count);
+    String wallet = "Saldo: " + tokens(a.tokens);
+    String space = room(count, limitNow);
+    String basket = "Limite: " + number(limitNow) + " • " + space;
+    boolean priced = rules.fish.keySet().containsAll(a.basket.keySet());
+    long proceeds = priced ? a.value(rules) : 0;
+    String sale = priced ? "Total do cesto: " + tokens(proceeds) : "Catálogo incompleto";
+    String after = a.tokens <= Long.MAX_VALUE - proceeds
+        ? "Após vender: " + tokens(a.tokens + proceeds) : "Saldo excederia o limite";
+    String balances = priced && proceeds > 0 ? wallet + " • " + after : wallet;
     Page page =
         new Page(
             switch (name) {
               case "vara" -> "Vara";
-              case "loja" -> "Loja do píer";
-              case "cesto" -> "Cesto " + a.count() + "/" + limitNow;
-              default -> "Pesca • Porto dos Sinos";
-            });
-    String basket = a.count() + "/" + limitNow + " peixes • " + a.tokens + " fichas";
+              case "loja" -> "Loja • " + tokens(a.tokens);
+              case "cesto" -> "Cesto • " + total;
+              default -> "Pesca • " + total;
+            }, name.equals("cesto") && rules.fish.size() > 12);
     switch (name) {
       case "cesto" -> {
-        int slot = 0;
+        page.add(4, Items.CHEST, total + " no cesto", basket, null, count >= limitNow ? CORAL : AQUA);
+        page.add(6, Items.SUNFLOWER, sale, balances, null, GOLD);
+        int index = 0;
+        int[] slots = {11, 13, 15};
         for (var entry : rules.fish.entrySet()) {
           var f = entry.getValue();
-          page.add(
-              slot++,
-              Items.PAPER,
-              f.name() + " × " + a.basket.getOrDefault(entry.getKey(), 0),
-              f.rarity() + " • " + f.value() + " por unidade",
-              null);
+          int amount = a.basket.getOrDefault(entry.getKey(), 0);
+          int slot = rules.fish.size() == 3 ? slots[index] : 9 + index + (index >= 15 ? 3 : 0);
+          index++;
+          var icon = f.rare() ? Items.TROPICAL_FISH
+              : entry.getKey().equals("robalo") ? Items.SALMON : Items.COD;
+          page.add(slot, icon, number(amount) + " × " + f.name() + " • " + f.rarity(),
+              tokens(f.value()) + " cada • " + tokens((long) amount * f.value()) + " no total",
+              null, f.rare() ? GOLD : amount == 0 ? 0x99AABB : AQUA);
+          if (amount > 1 && amount <= 64) page.items.getItem(slot).setCount(amount);
         }
         var size = rules.upgrades.get("size");
         int tier = a.level("size");
@@ -191,13 +245,13 @@ final class Menus {
             "Expandir cesto",
             detail,
             max ? null : () -> confirm("size", detail, "cesto"));
-        page.add(25, Items.EMERALD, "Loja", basket, () -> go("loja"));
+        page.add(25, Items.EMERALD, "Vender na loja", "Vender ou trocar", () -> go("loja"), GREEN);
       }
       case "vara" -> {
         page.add(
             20,
             Items.FISHING_ROD,
-            "Pegar vara básica",
+            "Nova vara grátis",
             "Nova série, nível 1 • /pesca pegar",
             () -> {
               Fishing.tell(p, RodItems.give(game.db, p));
@@ -250,13 +304,7 @@ final class Menus {
         }
       }
       case "loja" -> {
-        page.add(
-            16,
-            Items.ANVIL,
-            "Melhorar vara",
-            "Use fichas na vara da mão principal",
-            () -> go("vara"));
-        page.add(4, Items.CHEST, "Seu cesto", basket, () -> go("cesto"));
+        page.add(4, Items.CHEST, total + " • " + sale, balances, null, GOLD);
         if (a.pending != null) {
           page.add(
               13,
@@ -276,84 +324,99 @@ final class Menus {
                 "Peça à administração para restaurar as espécies.",
                 null);
             page.add(26, Items.ARROW, "Voltar", "Pesca", () -> go("menu"));
-            page.show();
-            return;
+            return page;
           }
-          String value = "Todos os " + a.count() + " peixes por " + a.value(rules);
-          page.add(
-              10,
-              Items.SUNFLOWER,
-              "Vender tudo • fichas",
-              value + " fichas",
-              () -> confirm("tokens", value + " fichas", "loja"));
-          boolean cash = shop.open("money");
-          page.add(
-              11,
-              Items.GOLD_INGOT,
-              "Vender tudo • dinheiro",
-              cash ? value + " coins • teto " + rules.moneyDaily + "/dia" : "Economia desativada",
-              cash ? () -> confirm("money", value + " coins", "loja") : null);
+          if (count > 0) {
+            String value = total + " por " + tokens(proceeds) + " • " + balances;
+            page.add(10, Items.SUNFLOWER, "Vender tudo por " + tokens(proceeds), value,
+                () -> confirm("tokens", "Vender " + value, "loja"), GREEN);
+            if (shop.open("money")) {
+              String cash = total + " por " + number(proceeds) + " coins";
+              page.add(11, Items.GOLD_INGOT, "Vender por dinheiro", cash,
+                  () -> confirm("money", cash, "loja"));
+            }
+          }
+          int free = (int) p.getInventory().items.stream().filter(ItemStack::isEmpty).count();
           int[] positions = {12, 14, 15, 18, 19, 20, 21, 22, 23};
           int index = 0;
           for (var entry : rules.catalog()) {
+            int slot = positions[index++];
             boolean physical = entry.provider().equals("dungeon");
-            int limit = physical ? rules.dungeonDaily : rules.safariDaily;
-            String price =
-                entry.quantity()
-                    + " × "
-                    + entry.label()
-                    + " por "
-                    + entry.cost()
-                    + " fichas • "
-                    + limit
-                    + "/dia"
-                    + (physical ? " • exige vaga" : "");
-            boolean active = entry.enabled() && shop.open(entry.provider());
-            String reason =
-                !entry.enabled()
-                    ? "Oferta desativada"
-                    : physical ? "Indisponível • requer Dungeon e Addons" : "Safári indisponível";
-            page.add(
-                positions[index++],
-                physical ? Items.BOOK : Items.MAP,
-                entry.quantity() + " × " + entry.label(),
-                active ? price : reason,
-                active ? () -> confirm(entry.id(), price, "loja") : null);
+            var icon = physical ? Items.BOOK : Items.MAP;
+            int qty = entry.quantity();
+            String unit = physical ? (qty == 1 ? "Ticket" : "Tickets") : (qty == 1 ? "Ingresso" : "Ingressos");
+            String pack = qty + " " + unit + (physical ? " de Expedição" : " de Safári");
+            String price = pack + " • " + tokens(entry.cost());
+            if (!entry.enabled() || !shop.open(entry.provider())) {
+              page.add(slot, icon, price, "Indisponível", null, CORAL);
+              continue;
+            }
+            var info = shop.availability(a, entry, free);
+            String why = "";
+            if (info.remaining() < qty) why = "Limite diário atingido";
+            else if (info.missing() > 0)
+              why = (info.missing() == 1 ? "Falta " : "Faltam ") + tokens(info.missing());
+            else if (info.noRoom()) why = "Libere " + qty + (qty == 1 ? " vaga" : " vagas");
+            String detail = "Pode comprar agora: " + number(info.units())
+                + " • Comprados hoje: " + number(info.daily() - info.remaining()) + " de " + number(info.daily())
+                + (why.isEmpty() ? "" : " • " + why);
+            boolean canBuy = info.units() >= qty;
+            String quote = "Comprar " + pack + " por " + tokens(entry.cost())
+                + (physical ? " • Requer espaço no inventário" : " • Entrada virtual")
+                + " • Saldo após a compra: " + tokens(Math.max(0, a.tokens - entry.cost()));
+            page.add(slot, icon, price, detail, canBuy ? () -> confirm(entry.id(), quote, "loja") : null,
+                canBuy ? GREEN : GOLD);
+            // Phone buttons hide their description until hovered. Keep the quote visible.
+            if (canBuy) {
+              var card = page.cards.removeLast();
+              page.cards.add(Map.of("id", "info_" + slot, "label", price, "description", detail,
+                  "icon", card.get("icon")));
+              page.cards.add(Map.of("id", card.get("id"), "label", "Comprar " + qty + " " + unit,
+                  "description", quote, "icon", card.get("icon")));
+            }
           }
         }
+        page.add(3, Items.BARREL, "Ver cesto", basket, () -> go("cesto"));
+        page.add(16, Items.ANVIL, "Evoluir vara", "Use fichas na vara da mão principal", () -> go("vara"));
       }
       default -> {
         boolean active = game.casts.containsKey(p);
+        page.add(2, Items.BARREL, total + " no cesto", basket, null, count >= limitNow ? CORAL : AQUA);
+        page.add(6, Items.SUNFLOWER, sale, balances, null, GOLD);
+        String hint = rod == null ? "Segure a Vara do Porto" : game.reason(p);
+        if (hint.isEmpty()) hint = "Mire na água do píer";
+        page.add(4, Items.CLOCK, active ? game.status(p) : "Pesca parada",
+            active ? "Use Parar para recolher" : hint, null, active ? GREEN : AQUA);
+        page.add(
+            10,
+            Items.FISHING_ROD,
+            active ? "Parar pesca" : "Iniciar pesca",
+            active ? "Recolher a boia" : "Mire na água com a vara",
+            () -> {
+              game.toggle(p, !active);
+              go("menu");
+            });
+        page.add(12, Items.CHEST, "Ver cesto", "Peixes por espécie", () -> go("cesto"));
+        page.add(14, Items.EMERALD, "Loja", "Vender ou trocar", () -> go("loja"), GREEN);
+        page.add(
+            16,
+            Items.ANVIL,
+            "Evoluir vara",
+            rod == null ? "Segure a vara" : rod.progress(rules),
+            () -> go("vara"));
         page.add(
             22,
             Items.FISHING_ROD,
-            "Pegar vara básica",
+            "Nova vara grátis",
             "Grátis • nova série, sem XP",
             () -> {
               Fishing.tell(p, RodItems.give(game.db, p));
               go("menu");
             });
-        page.add(4, Items.CLOCK, "Atualizar estado", game.status(p), () -> go("menu"));
-        page.add(
-            10,
-            Items.FISHING_ROD,
-            active ? "Parar" : "Iniciar",
-            "Mire na água e clique com a vara na mão principal",
-            () -> {
-              game.toggle(p, !active);
-              go("menu");
-            });
-        page.add(12, Items.CHEST, "Cesto", basket, () -> go("cesto"));
-        page.add(14, Items.EMERALD, "Loja", "Vender ou trocar", () -> go("loja"));
-        page.add(
-            16,
-            Items.ANVIL,
-            "Vara",
-            rod == null ? "Pegar ou melhorar" : rod.progress(rules),
-            () -> go("vara"));
+        page.add(20, Items.COMPASS, "Atualizar", "Ver o saldo de agora", () -> go("menu"));
       }
     }
     if (!name.equals("menu")) page.add(26, Items.ARROW, "Voltar", "Pesca", () -> go("menu"));
-    page.show();
+    return page;
   }
 }

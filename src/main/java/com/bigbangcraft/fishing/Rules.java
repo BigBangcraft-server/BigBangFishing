@@ -21,7 +21,7 @@ final class Rules {
   record Upgrade(String label, int step, int[] costs) {}
 
   Area area = new Area(false, "minecraft:overworld", 0, 0, 0, 0, 0, 0);
-  int seconds = 90, capacity = 10000, floorSeconds = 30;
+  int seconds = 15, capacity = 10000, floorSeconds = 7;
   int[] xpCurve = {10, 25, 45, 70, 100, 140, 190, 250, 320, 400, 500, 620, 760, 920};
   int[] unlock = {1, 5, 10, 15};
   Map<String, Fish> fish = new LinkedHashMap<>();
@@ -108,7 +108,7 @@ final class Rules {
     fish.put("sardinha", new Fish("Sardinha", "Comum", 80, 1, false));
     fish.put("robalo", new Fish("Robalo", "Incomum", 18, 2, false));
     fish.put("dourado", new Fish("Dourado", "Raro", 2, 6, true));
-    upgrades.put("speed", new Upgrade("Velocidade", 5, new int[] {50, 125, 300, 650}));
+    upgrades.put("speed", new Upgrade("Velocidade", 2, new int[] {50, 125, 300, 650}));
     upgrades.put("extra", new Upgrade("Captura extra", 4, new int[] {65, 160, 380, 800}));
     upgrades.put("size", new Upgrade("Capacidade", 5, new int[] {40, 100, 250}));
     upgrades.put("luck", new Upgrade("Sorte", 10, new int[] {80, 200, 500, 950}));

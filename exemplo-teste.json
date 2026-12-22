@@ -9,7 +9,7 @@
     "y2": 75,
     "z2": 110
   },
-  "seconds": 90,
+  "seconds": 15,
   "capacity": 10000,
   "fish": {
     "sardinha": {
@@ -37,7 +37,7 @@
   "upgrades": {
     "speed": {
       "label": "Velocidade",
-      "step": 5,
+      "step": 2,
       "costs": [
         50,
         125,
@@ -79,7 +79,7 @@
   "safari": true,
   "moneyDaily": 100,
   "safariDaily": 1,
-  "floorSeconds": 30,
+  "floorSeconds": 7,
   "xpCurve": [
     10,
     25,

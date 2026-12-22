@@ -66,7 +66,7 @@ class ShopTest {
     long earned = db.get(a).tokens;
     assertTrue(earned > 0);
     assertEquals(Session.RESUME, session.advance(db, r, a, rng));
-    for (int i = 0; i < 89; i++) session.advance(db, r, a, rng);
+    for (int i = 0; i < r.seconds - 1; i++) session.advance(db, r, a, rng);
     assertEquals(0, db.get(a).count());
     session.advance(db, r, a, rng);
     assertEquals(1, db.get(a).count());
@@ -83,7 +83,7 @@ class ShopTest {
     buy("speed");
     shop.buy(a, quote, "speed", db.rod(rodId), s -> {});
     assertEquals(950, db.get(a).tokens);
-    assertEquals(85, db.rod(rodId).period(r));
+    assertEquals(13, db.rod(rodId).period(r));
     buy("size");
     buy("luck");
     assertEquals(10005, db.get(a).capacity(r, Set.of()));
@@ -158,6 +158,21 @@ class ShopTest {
   }
 
   @Test
+  void overnightPaceAndLegacyConfig() throws Exception {
+    var example = Rules.load(Path.of("docs/bigbangfishing.json"));
+    example.validate();
+    r.validate();
+    assertEquals(1920, 8 * 3600 / db.rod(rodId).period(example));
+    assertEquals(15, db.rod(rodId).period(r));
+    assertEquals(7, example.floorSeconds);
+    var file = dir.resolve("old.json");
+    java.nio.file.Files.writeString(file, "{\"seconds\":90,\"floorSeconds\":30}");
+    var old = Rules.load(file);
+    old.validate();
+    assertEquals(90, db.rod(rodId).period(old));
+  }
+
+  @Test
   void rulesAndBounds() {
     r.validate();
     assertFalse(r.area.contains("minecraft:overworld", 0, 0, 0));
@@ -167,6 +182,35 @@ class ShopTest {
     assertFalse(r.area.contains("test", 0, 5, 6));
     r.seconds = 10;
     assertThrows(IllegalArgumentException.class, r::validate);
+  }
+
+  @Test
+  void visibleStockUsesWalletSharedDailyLimitsAndInventory() {
+    var account = new Account();
+    var safari = r.offer("safari");
+    var ticket = r.offer("dungeon");
+    assertEquals(300, shop.availability(account, safari, 0).missing());
+    assertEquals(600, shop.availability(account, ticket, 36).missing());
+    account.tokens = 45;
+    assertEquals(255, shop.availability(account, safari, 0).missing());
+    assertEquals(555, shop.availability(account, ticket, 36).missing());
+    account.tokens = 1500;
+    assertEquals(1, shop.availability(account, safari, 0).units());
+    assertEquals(0, shop.availability(account, ticket, 0).units());
+    assertEquals(1, shop.availability(account, ticket, 1).units());
+    account.day = Shop.today();
+    account.tickets = 1;
+    assertEquals(0, shop.availability(account, safari, 0).units());
+    r.dungeonDaily = 7;
+    var pack = new Rules.Offer("par", true, "item", Rules.TICKET, 2, 400);
+    assertEquals(6, shop.availability(account, pack, 10).units());
+    assertEquals(2, shop.availability(account, pack, 3).units());
+    account.expeditionTickets = 4;
+    assertEquals(2, shop.availability(account, pack, 10).units());
+    account.day = "2020-01-01";
+    assertEquals(6, shop.availability(account, pack, 10).units());
+    r.dungeon = false;
+    assertEquals(0, shop.availability(account, pack, 10).units());
   }
 
   @Test
@@ -204,22 +248,22 @@ class ShopTest {
     db.edit(a, n -> n.tokens = 4000);
     db.pair(a, db.rod(rodId), (n, rod) -> rod.xp = 920);
     for (int i = 0; i < 5; i++) buy("speed");
-    assertEquals(70, db.rod(rodId).period(r));
+    assertEquals(7, db.rod(rodId).period(r));
     var first = new Session(rodId);
     var second = new Session(separate.id);
     var rng = new Random(5);
-    for (int i = 0; i < 70; i++) {
+    for (int i = 0; i < 7; i++) {
       first.advance(db, r, a, rng);
       second.advance(db, r, a, rng);
     }
     assertEquals(921, db.rod(rodId).xp);
     assertEquals(0, db.rod(separate.id).xp);
     assertEquals(1, db.get(a).count());
-    r.floorSeconds = 70;
+    r.floorSeconds = 7;
     r.validate();
-    r.floorSeconds = 71;
+    r.floorSeconds = 8;
     assertThrows(IllegalArgumentException.class, r::validate);
-    assertEquals(71, db.rod(rodId).period(r));
+    assertEquals(8, db.rod(rodId).period(r));
   }
 
   @Test
@@ -235,10 +279,10 @@ class ShopTest {
             return 3;
           }
         };
-    for (int i = 0; i < 90; i++) session.advance(db, r, a, sure);
+    for (int i = 0; i < r.seconds; i++) session.advance(db, r, a, sure);
     assertEquals(2, db.get(a).count());
     assertEquals(1, db.rod(rodId).xp);
-    for (int i = 0; i < 180; i++) session.advance(db, r, a, sure);
+    for (int i = 0; i < 2 * r.seconds; i++) session.advance(db, r, a, sure);
     restart();
     assertEquals(3, db.get(a).count());
     assertEquals(2, db.rod(rodId).xp);
@@ -319,7 +363,7 @@ class ShopTest {
     assertEquals(19999, db.get(a).count());
     assertEquals(0, db.rod(rodId).xp);
     assertEquals(Session.RESUME, s.advance(db, r, a, rng, db.get(a).capacity(r, aurora)));
-    for (int i = 0; i < 90; i++) s.advance(db, r, a, rng, db.get(a).capacity(r, aurora));
+    for (int i = 0; i < r.seconds; i++) s.advance(db, r, a, rng, db.get(a).capacity(r, aurora));
     assertEquals(20000, db.get(a).count());
     assertEquals(1, db.rod(rodId).xp);
     restart();
