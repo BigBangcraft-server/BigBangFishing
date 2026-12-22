@@ -531,7 +531,24 @@ public final class FishingGameTest implements FabricGameTest {
                 g.shop = real;
                 g.rules = r;
                 g.groups = old;
-                h.succeed();
+                int[] visits = {0};
+                cmd.getDispatcher().register(net.minecraft.commands.Commands.literal("warp")
+                    .then(net.minecraft.commands.Commands.literal("pesca").executes(context -> {
+                      if (context.getSource().getEntity() == demo) visits[0]++;
+                      return 1;
+                    })));
+                cmd.performPrefixedCommand(demo.createCommandSourceStack(), "pesca");
+                var travel = demo.containerMenu;
+                h.assertTrue(travel instanceof ChestMenu && travel.getSlot(10).getItem()
+                    .getHoverName().getString().equals("Ir ao píer de pesca"), "atalho para o píer");
+                h.runAfterDelay(5, () -> {
+                  travel.clicked(10, 0, ClickType.PICKUP, demo);
+                  travel.clicked(10, 0, ClickType.PICKUP, demo);
+                  h.assertTrue(visits[0] == 1 && demo.containerMenu == demo.inventoryMenu
+                      && demo.fishing == null && g.casts.isEmpty() && g.sessions.isEmpty(),
+                      "warp pesca como jogador uma vez, sem arremessar");
+                  h.succeed();
+                });
               });
             });
               });

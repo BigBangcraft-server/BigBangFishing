@@ -35,6 +35,27 @@ final class Menus {
     new Menus(game, p).open(page);
   }
 
+  private void visitPier() {
+    if (p.containerMenu != p.inventoryMenu) {
+      p.closeContainer();
+    } else {
+      try {
+        Class.forName("com.pedrodalben.bigminecraftaddons.phone.PhoneMenus")
+            .getMethod("dismiss", ServerPlayer.class).invoke(null, p);
+      } catch (ReflectiveOperationException | LinkageError ignored) {
+        // Older phone clients dismiss the page when its action is consumed.
+      }
+    }
+    var commands = game.server.getCommands();
+    if (commands.getDispatcher().getRoot().getChild("warp") == null) {
+      Fishing.tell(p, "O /warp pesca está indisponível. Vá ao píer do Porto dos Sinos.");
+      return;
+    }
+    commands.performPrefixedCommand(p.createCommandSourceStack(), "warp pesca");
+    Fishing.tell(p, "No píer, siga até depois da curva. Com a Vara do Porto na mão, "
+        + "mire na água e clique com o botão direito para começar a pescar.");
+  }
+
   static String number(long n) {
     return java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag("pt-BR")).format(n);
   }
@@ -383,18 +404,23 @@ final class Menus {
         boolean active = game.casts.containsKey(p);
         page.add(2, Items.BARREL, total + " no cesto", basket, null, count >= limitNow ? CORAL : AQUA);
         page.add(6, Items.SUNFLOWER, sale, balances, null, GOLD);
-        String hint = rod == null ? "Segure a Vara do Porto" : game.reason(p);
-        if (hint.isEmpty()) hint = "Mire na água do píer";
+        String hint = rod == null ? "Pegue ou equipe a Vara do Porto" : "Botão direito na água do píer";
         page.add(4, Items.CLOCK, active ? game.status(p) : "Pesca parada",
             active ? "Use Parar para recolher" : hint, null, active ? GREEN : AQUA);
         page.add(
             10,
-            Items.FISHING_ROD,
-            active ? "Parar pesca" : "Iniciar pesca",
-            active ? "Recolher a boia" : "Mire na água com a vara",
+            active ? Items.FISHING_ROD : Items.ENDER_PEARL,
+            active ? "Parar pesca" : "Ir ao píer de pesca",
+            active ? "Recolher a boia" : "Usar /warp pesca • Siga pelo píer após a curva",
             () -> {
-              game.toggle(p, !active);
-              go("menu");
+              if (active) {
+                game.toggle(p, false);
+                go("menu");
+              } else if (game.casts.containsKey(p)) {
+                go("menu");
+              } else {
+                visitPier();
+              }
             });
         page.add(12, Items.CHEST, "Ver cesto", "Peixes por espécie", () -> go("cesto"));
         page.add(14, Items.EMERALD, "Loja", "Vender ou trocar", () -> go("loja"), GREEN);

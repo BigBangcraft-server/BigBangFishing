@@ -1,12 +1,12 @@
-# BigBang Fishing 0.3.2
+# BigBang Fishing 0.3.3
 
 Pesca automática para o BigMonCraft com vara evolutiva, cesto virtual por jogador e loja de fichas. O servidor valida o local, o arremesso e as capturas. A área vem desativada por padrão.
 
 ## Compilar
 
-Use o JDK 21. Na raiz do projeto, execute `./gradlew build runGametest` ou `gradlew.bat build runGametest` no Windows. A primeira execução baixa as dependências. O JAR geral fica em `build/libs/bigbangfishing-0.3.2.jar`. As integrações opcionais com outros mods não são necessárias para compilar e testar o núcleo.
+Use o JDK 21. Na raiz do projeto, execute `./gradlew build runGametest` ou `gradlew.bat build runGametest` no Windows. A primeira execução baixa as dependências. O JAR geral fica em `build/libs/bigbangfishing-0.3.3.jar`. As integrações opcionais com outros mods não são necessárias para compilar e testar o núcleo.
 
-Mod Fabric para servidor dedicado, Java 21, Minecraft 1.21.1, Loader 0.20.1 e Fabric API 0.116.19+1.21.1. O piloto restrito é `build/libs/bigbangfishing-0.3.2+piloto.1.jar`, gerado com `./gradlew --offline -Ppilot build runGametest`. Ele lê um único UUID canônico de `config/bigbangfishing-pilot.txt` ao iniciar. Sem UUID válido, bloqueia o acesso. O laboratório usa um UUID fictício em run-pilot-lab. A compilação sem `-Ppilot` gera o JAR geral, sem essa restrição. Não usar o JAR geral no piloto. Instalação somente no servidor. A vara usa o item vanilla. A skin é opcional e faz parte do Big Minecraft Addons. Não há outro mod de cliente para instalar.
+Mod Fabric para servidor dedicado, Java 21, Minecraft 1.21.1, Loader 0.20.1 e Fabric API 0.116.19+1.21.1. O piloto restrito é `build/libs/bigbangfishing-0.3.3+piloto.1.jar`, gerado com `./gradlew --offline -Ppilot build runGametest`. Ele lê um único UUID canônico de `config/bigbangfishing-pilot.txt` ao iniciar. Sem UUID válido, bloqueia o acesso. O laboratório usa um UUID fictício em run-pilot-lab. A compilação sem `-Ppilot` gera o JAR geral, sem essa restrição. Não usar o JAR geral no piloto. Instalação somente no servidor. A vara usa o item vanilla. A skin é opcional e faz parte do Big Minecraft Addons. Não há outro mod de cliente para instalar.
 
 ## Primeira configuração em homologação
 
@@ -23,7 +23,7 @@ A boia usa o tipo de entidade vanilla e identifica o jogador como dono da linha.
 
 | Entrada | Ação |
 |---|---|
-| `/pesca` | Abrir Pesca, ver estado, atualizar, iniciar ou parar e navegar |
+| `/pesca` | Abrir Pesca, ver estado, atualizar, ir ao píer ou parar e navegar |
 | `/pesca pegar` | Pegar uma nova Vara do Porto dos Sinos, grátis e sem limite de quantidade. Exige um espaço vazio |
 | `/pesca iniciar` | Arremessar na direção da mira, seguindo as mesmas regras do clique |
 | `/pesca parar` | Encerrar imediatamente |
@@ -40,6 +40,8 @@ A boia usa o tipo de entidade vanilla e identifica o jogador como dono da linha.
 [Comparação sem o visual](docs/vanilla.png) · [Pixel art original em escala ampliada](docs/vara.png)
 
 O cliente compatível usa `PhoneMenus.openCards` do Addons. Nos demais casos há um baú de três linhas com ícones vanilla. Clique esquerdo simples. As telas são fotografias do saldo. Atualize antes de confirmar se houve captura. Cada confirmação vale uma única vez para a revisão mostrada. O servidor limita ações a uma por quatro ticks. Permissões opcionais via Fabric Permissions API, `bigbangfishing.usar` com nível padrão 0 e `bigbangfishing.admin` com nível 2. Sem a API valem os níveis vanilla.
+
+O botão **Ir ao píer de pesca** executa `/warp pesca` como o próprio jogador. Requer o destino `pesca` no Essentials e a permissão `bigbangessentials.warps.pesca` além do acesso a `/warp`. Após a curva, mire na água com a Vara do Porto e clique com o botão direito. O teleporte não arremessa a vara.
 
 Só a captura exige o píer. A consulta e a loja funcionam em outros locais. Sair, trocar de vara, recolher, morrer, entrar em espectador ou desconectar encerra a sessão. A barra de ação avisa ao iniciar, encher, retomar e parar, com o motivo. As capturas individuais não geram mensagens. O cesto cheio pausa até a venda. Uma reserva externa suspende capturas até sua resolução. A sessão ativa retoma no próximo ciclo se ainda elegível. Desconexão e reinício descartam o progresso parcial. Nenhum tempo offline. O servidor verifica apenas sessões ativas e mede o tempo em ticks, com 20 ticks por segundo nominal.
 
@@ -141,6 +143,6 @@ Para migrar uma instalação antiga com quatro compras de velocidade, altere jun
 
 Veja [loja e VIP 0.3](docs/LOJA.md) e [validação anterior](docs/VALIDACAO.md) para ciclos, reinício, screenshots, variantes e limitações. Execute `./gradlew --offline runGametest` duas vezes no mesmo diretório descartável para conferir a leitura do registro salvo pelo processo anterior.
 
-Na versão 0.3.2, o GameTest cobre o pouso na água, 800 ticks sem fisgada vanilla, o cesto cheio, a retomada, o recolhimento e a troca de vara. O teste de piloto usa dois perfis simulados para verificar a restrição por UUID.
+Na versão 0.3.3, o GameTest cobre o pouso na água, 800 ticks sem fisgada vanilla, o cesto cheio, a retomada, o recolhimento e a troca de vara. O teste de piloto usa dois perfis simulados para verificar a restrição por UUID.
 
 Antes de retirar o mod, desligue a área, mantenha os provedores de pedidos pendentes até conciliar todos os recibos e restaure a ação anterior do NPC. Em manutenção autorizada, faça backup consistente do diretório do mundo, da configuração e dos históricos externos. Retire o JAR com o servidor parado. Preserve os saldos. Nunca restaure uma cópia antiga apenas da pesca após pagamentos, pois isso pode recriar o saldo já vendido.
