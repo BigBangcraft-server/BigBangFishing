@@ -44,6 +44,7 @@ final class Session {
         (n, current) -> {
           n.basket.merge(key, 1, Integer::sum);
           if (extra) n.basket.merge(bonus, 1, Integer::sum);
+          n.catchCycles = Math.incrementExact(n.catchCycles);
           current.xp = Math.incrementExact(current.xp);
         });
     if (db.get(id).count() >= capacity) {

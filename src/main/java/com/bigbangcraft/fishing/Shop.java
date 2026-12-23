@@ -67,6 +67,29 @@ final class Shop {
         ticket && free < size);
   }
 
+  // Only productive cycles may occur between quoting and paying a fixed price.
+  // Selling the basket still requires the exact contents the player confirmed.
+  String buyQuoted(UUID id, Account quoted, String key, Rod before, Consumer<String> tell) {
+    Account current = db.get(id);
+    if (key.equals("tokens") || key.equals("money")) {
+      if (current.revision != quoted.revision)
+        return "O cesto mudou. Confira o novo total antes de vender.";
+      return buy(id, quoted.revision, key, before, tell);
+    }
+    long catches = current.catchCycles - quoted.catchCycles;
+    if (catches < 0 || current.revision - quoted.revision != catches
+        || current.tokens != quoted.tokens || quoted.pending != null || current.pending != null)
+      return "Oferta alterada. Nenhuma ficha cobrada.";
+    if (rules.upgrades.containsKey(key) && !key.equals("size")) {
+      Rod rod = before == null ? null : db.rod(before.id);
+      if (rod == null || !before.seal.equals(rod.seal) || !before.levels.equals(rod.levels)
+          || rod.xp - before.xp != catches || rod.revision - before.revision != catches)
+        return "Vara alterada. Confira a melhoria novamente.";
+      return buy(id, current.revision, key, rod, tell);
+    }
+    return buy(id, current.revision, key, before, tell);
+  }
+
   String buy(UUID id, long revision, String offer, Rod rod, Consumer<String> tell) {
     var a = db.get(id);
     if (a.pending != null || a.revision != revision)
@@ -89,6 +112,8 @@ final class Shop {
               account.tokens -= costs[level];
               current.levels.put(offer, level + 1);
             });
+        return rules.upgrades.get(offer).label() + " " + (level + 1) + "/" + costs.length
+            + " aplicada. Custo: " + costs[level] + " fichas. Saldo: " + db.get(id).tokens + ".";
       } else
         db.edit(
             id,

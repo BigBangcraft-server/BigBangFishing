@@ -13,7 +13,7 @@ import net.minecraft.world.item.*;
 public final class FishingGameTest implements FabricGameTest {
   record Checkpoint(UUID player, UUID rod, String stack) {}
 
-  @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1450)
+  @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1600)
   public void pier(GameTestHelper h) {
     if (Boolean.getBoolean("shopLab")) {
       ShopLab.run(h);
@@ -519,15 +519,45 @@ public final class FishingGameTest implements FabricGameTest {
                 h.assertTrue(!locked.actions.containsKey("slot_12") && !locked.actions.containsKey("slot_14")
                     && locked.cards.toString().contains("Faltam 300 fichas")
                     && locked.cards.toString().contains("Faltam 600 fichas"), "fichas insuficientes");
+                h.assertTrue(locked.cards.stream().filter(c -> c.get("description").contains("§4Saldo insuficiente")).count() == 2
+                    && !locked.actions.containsKey("slot_16"), "loja com aviso nas duas ofertas");
                 snapshot(locked, "loja");
+                var previewRod = RodItems.selected(g.db, demo);
+                previewRod.xp = 35;
+                var rodPage = new Menus(g, demo).build("vara");
+                h.assertTrue(rodPage.cards.toString().contains("Nível 3")
+                    && rodPage.cards.toString().contains("1, 5, 10, 15")
+                    && rodPage.actions.keySet().equals(Set.of("back"))
+                    && !rodPage.cards.toString().contains("cesto"), "nível, compras e saldo da vara");
+                snapshot(rodPage, "vara");
+                demo.getInventory().selected = 1;
+                var empty = new Menus(g, demo).build("vara");
+                h.assertTrue(empty.cards.toString().contains("Equipe a Vara")
+                    && empty.actions.keySet().equals(Set.of("back")), "apenas instruções sem vara");
+                snapshot(empty, "sem-vara");
+                demo.getInventory().selected = 0;
+                g.db.edit(demo.getUUID(), a -> a.tokens = 50);
+                var partial = new Menus(g, demo).build("vara");
+                h.assertTrue(partial.actions.keySet().equals(Set.of("back", "slot_11")),
+                    "50 fichas só compram velocidade");
+                snapshot(partial, "vara-parcial");
+                g.db.edit(demo.getUUID(), a -> a.tokens = 300);
+                var half = new Menus(g, demo).build("loja");
+                h.assertTrue(half.actions.keySet().contains("slot_12") && !half.actions.containsKey("slot_14")
+                    && half.cards.toString().contains("Faltam 300 fichas"), "saldo para Safári apenas");
+                snapshot(half, "loja-parcial");
                 g.db.edit(demo.getUUID(), a -> a.tokens = 900);
                 var rich = new Menus(g, demo).build("loja");
                 h.assertTrue(rich.actions.containsKey("slot_12") && rich.actions.containsKey("slot_14")
-                    && rich.cards.toString().contains("Total do cesto: 45 fichas")
-                    && rich.cards.toString().contains("Saldo: 900 fichas • Após vender: 945 fichas")
+                    && rich.cards.toString().contains("Venda: 45 fichas")
+                    && rich.cards.toString().contains("Saldo: 900 • Após vender: 945 fichas")
                     && g.db.get(demo.getUUID()).tokens == 900
                     && rich.cards.toString().contains("Pode comprar agora: 1"), "ofertas disponíveis");
                 snapshot(rich, "loja-com-saldo");
+                var funded = new Menus(g, demo).build("vara");
+                h.assertTrue(funded.actions.keySet().containsAll(List.of("slot_11", "slot_12", "slot_13")),
+                    "três melhorias disponíveis");
+                snapshot(funded, "vara-com-saldo");
                 g.shop = real;
                 g.rules = r;
                 g.groups = old;
@@ -547,12 +577,64 @@ public final class FishingGameTest implements FabricGameTest {
                   h.assertTrue(visits[0] == 1 && demo.containerMenu == demo.inventoryMenu
                       && demo.fishing == null && g.casts.isEmpty() && g.sessions.isEmpty(),
                       "warp pesca como jogador uma vez, sem arremessar");
-                  h.succeed();
+                  purchasesDuringCatches(h, demo);
                 });
               });
             });
               });
         });
+  }
+
+  private void purchasesDuringCatches(GameTestHelper h, net.minecraft.server.level.ServerPlayer player) {
+    var game = Fishing.live;
+    var id = player.getUUID();
+    var rod = RodItems.selected(game.db, player);
+    var originalRules = game.rules;
+    var originalShop = game.shop;
+    game.rules = new Rules();
+    game.shop = new Shop(game.db, game.rules, originalShop.gateway, Runnable::run);
+    var session = new Session(rod.id);
+    var rng = new Random(8);
+    var keys = List.of("speed", "extra", "luck");
+    long[] balances = {850, 785, 705};
+    for (int i = 0; i < keys.size(); i++) {
+      int index = i, slot = 11 + i;
+      String key = keys.get(i);
+      h.runAfterDelay(5 + 15 * i, () ->
+          game.server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "pesca vara"));
+      h.runAfterDelay(10 + 15 * i, () -> {
+        var menu = player.containerMenu;
+        h.assertTrue(menu instanceof ChestMenu, "menu de evolução");
+        menu.clicked(slot, 0, ClickType.PICKUP, player);
+        h.assertTrue(player.containerMenu != menu, "confirmação da melhoria " + key);
+      });
+      h.runAfterDelay(15 + 15 * i, () -> {
+        var confirm = player.containerMenu;
+        session.elapsed = game.db.rod(rod.id).period(game.rules) - 1;
+        session.advance(game.db, game.rules, id, rng, 10000);
+        confirm.clicked(11, 0, ClickType.PICKUP, player);
+        confirm.clicked(11, 0, ClickType.PICKUP, player);
+        var current = RodItems.selected(game.db, player);
+        var name = player.containerMenu.getSlot(slot).getItem().getHoverName().getString();
+        var disk = new Store(game.db.dir);
+        Fishing.LOG.info("COMPRA {} XP={} saldo={} menu={} disco={}", key, current.xp,
+            game.db.get(id).tokens, name, disk.rod(rod.id).levels);
+        h.assertTrue(current.id.equals(rod.id) && current.seal.equals(rod.seal)
+            && current.xp == 36 + index && current.level(key) == 1 && name.contains("1/4")
+            && disk.rod(rod.id).levels.equals(current.levels) && disk.rod(rod.id).xp == current.xp
+            && disk.get(id).tokens == balances[index] && game.db.get(id).tokens == balances[index],
+            "uma confirmação após captura " + key);
+      });
+    }
+    h.runAfterDelay(50, () -> {
+      game.server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "pesca vara");
+      for (int slot = 11; slot <= 13; slot++)
+        h.assertTrue(player.containerMenu.getSlot(slot).getItem().getHoverName().getString().contains("1/4"),
+            "melhoria ao reabrir");
+      game.rules = originalRules;
+      game.shop = originalShop;
+      h.succeed();
+    });
   }
 
   private void snapshot(Menus.Page view, String key) {

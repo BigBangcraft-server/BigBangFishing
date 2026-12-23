@@ -198,7 +198,7 @@ final class Menus {
               && !offer.equals("size")
               && (now == null || rod == null || !now.id.equals(rod.id) || !game.available(p, now)))
             Fishing.tell(p, "Vara alterada ou em uso. Reabra o menu.");
-          else Fishing.tell(p, shop.buy(id, a.revision, offer, rod, s -> Fishing.tell(p, s)));
+          else Fishing.tell(p, shop.buyQuoted(id, a, offer, rod, s -> Fishing.tell(p, s)));
           go(back);
         });
     page.add(26, Items.ARROW, "Cancelar", "Sem custo", () -> go(back));
@@ -225,7 +225,7 @@ final class Menus {
     Page page =
         new Page(
             switch (name) {
-              case "vara" -> "Vara";
+              case "vara" -> "Evoluir vara";
               case "loja" -> "Loja • " + tokens(a.tokens);
               case "cesto" -> "Cesto • " + total;
               default -> "Pesca • " + total;
@@ -269,63 +269,68 @@ final class Menus {
         page.add(25, Items.EMERALD, "Vender na loja", "Vender ou trocar", () -> go("loja"), GREEN);
       }
       case "vara" -> {
-        page.add(
-            20,
-            Items.FISHING_ROD,
-            "Nova vara grátis",
-            "Nova série, nível 1 • /pesca pegar",
-            () -> {
-              Fishing.tell(p, RodItems.give(game.db, p));
-              go("vara");
-            });
-        page.add(
-            22, Items.CHEST, "Expandir cesto", "Melhoria permanente do jogador", () -> go("cesto"));
-        page.add(
-            4,
-            Items.FISHING_ROD,
-            rod == null ? "Segure a vara na mão principal" : rod.progress(rules),
-            rod == null
-                ? "Abra com Shift + clique direito"
-                : "Série " + rod.id.toString().substring(0, 8) + " • " + a.tokens + " fichas",
-            null);
+        if (rod == null) {
+          page.add(4, Items.FISHING_ROD, "Equipe a Vara do Porto",
+              "Segure a vara na mão principal e use Shift + clique direito para ver suas melhorias.", null);
+        } else {
+          page.add(4, Items.FISHING_ROD, rod.progress(rules), tokens(a.tokens) + " • +1 XP por ciclo", null);
+        }
+        int tiers = rules.upgrades.entrySet().stream().filter(e -> !e.getKey().equals("size"))
+            .mapToInt(e -> e.getValue().costs().length).max().orElse(0);
+        String ranks = Arrays.stream(rules.unlock).limit(tiers).distinct()
+            .mapToObj(Integer::toString).collect(java.util.stream.Collectors.joining(", "));
+        page.add(6, Items.EXPERIENCE_BOTTLE, tiers == 0 ? "Sem melhorias" : "Compras nos níveis "
+            + (ranks.length() > 70 ? ranks.substring(0, ranks.lastIndexOf(',', 70)) + "…" : ranks),
+            tiers == 0 ? "Nenhuma melhoria configurada." :
+                "O nível libera melhorias. Só a compra com fichas dá o bônus.", null);
         if (rod != null) {
           int slot = 11;
+          page.add(8, Items.ANVIL, "Velocidade reduz a espera",
+              "Extra pode dar +1 peixe. Sorte favorece os raros.", null);
           for (String key : List.of("speed", "extra", "luck")) {
             var up = rules.upgrades.get(key);
             int level = rod.level(key), old = rod.effect(rules, key);
             boolean max = level >= up.costs().length;
             int next = old + (max ? 0 : up.step());
-            String effect =
-                switch (key) {
-                  case "speed" ->
-                      rod.period(rules)
-                          + " → "
-                          + Math.max(rules.floorSeconds, rules.seconds - next)
-                          + " s";
-                  case "extra" -> old + " → " + next + "% de +1 peixe";
-                  default -> "+" + old + " → +" + next + "% no peso raro";
-                };
-            boolean locked = max || rod.rank(rules) < rules.unlock[level];
-            String detail =
-                effect
-                    + (max
-                        ? " • máximo"
-                        : " • nível "
-                            + rules.unlock[level]
-                            + " • "
-                            + up.costs()[level]
-                            + " fichas");
-            page.add(
-                slot++,
-                Items.ANVIL,
-                up.label() + " " + level,
-                detail,
-                locked ? null : () -> confirm(key, up.label() + " • " + detail, "vara"));
+            String effect = switch (key) {
+              case "speed" -> rod.period(rules) + " s" + (max ? "" : " → "
+                  + Math.max(rules.floorSeconds, rules.seconds - next) + " s");
+              case "extra" -> old + "%" + (max ? "" : " → " + next + "%") + " de +1 peixe";
+              default -> "+" + old + "%" + (max ? "" : " → +" + next + "%") + " no peso dos raros";
+            };
+            boolean unlocked = !max && rod.rank(rules) >= rules.unlock[level];
+            boolean buy = unlocked && a.tokens >= up.costs()[level];
+            String requirement = max ? "Máximo" : "Nível " + rules.unlock[level] + " • " + tokens(up.costs()[level]);
+            String label = up.label() + " " + level + "/" + up.costs().length;
+            String detail = effect + " • " + requirement;
+            Item icon = switch (key) {
+              case "speed" -> Items.CLOCK;
+              case "extra" -> Items.COD;
+              default -> Items.RABBIT_FOOT;
+            };
+            page.add(slot, icon, label, detail,
+                buy ? () -> confirm(key, label + " • " + detail, "vara") : null, buy ? GREEN : GOLD);
+            var card = page.cards.removeLast();
+            String shortEffect = switch (key) {
+              case "speed" -> effect.replace(" s", "s").replace(" → ", "→");
+              default -> old + "→" + next + "%";
+            };
+            String caption = buy ? up.label() + " " + shortEffect + " • " + tokens(up.costs()[level])
+                : label + " • " + (max ? "Máximo" : "Nv. " + rules.unlock[level] + " • " + tokens(up.costs()[level]));
+            page.cards.add(Map.of("id", card.get("id"), "label", caption,
+                "description", buy ? label + " • " + detail : effect, "icon", card.get("icon")));
+            slot++;
           }
         }
       }
       case "loja" -> {
         page.add(4, Items.CHEST, total + " • " + sale, balances, null, GOLD);
+        if (priced) {
+          var header = page.cards.removeLast();
+          page.cards.add(Map.of("id", header.get("id"), "label", total + " • Venda: " + tokens(proceeds),
+              "description", proceeds > 0 ? "Saldo: " + number(a.tokens) + " • " + after : wallet,
+              "icon", header.get("icon")));
+        }
         if (a.pending != null) {
           page.add(
               13,
@@ -344,7 +349,7 @@ final class Menus {
                 "Catálogo incompleto",
                 "Peça à administração para restaurar as espécies.",
                 null);
-            page.add(26, Items.ARROW, "Voltar", "Pesca", () -> go("menu"));
+            page.add(26, Items.ARROW, "Pesca", "Menu principal", () -> go("menu"));
             return page;
           }
           if (count > 0) {
@@ -376,17 +381,16 @@ final class Menus {
             String why = "";
             if (info.remaining() < qty) why = "Limite diário atingido";
             else if (info.missing() > 0)
-              why = (info.missing() == 1 ? "Falta " : "Faltam ") + tokens(info.missing());
+              why = "§4Saldo insuficiente§r • " + (info.missing() == 1 ? "Falta " : "Faltam ") + tokens(info.missing());
             else if (info.noRoom()) why = "Libere " + qty + (qty == 1 ? " vaga" : " vagas");
-            String detail = "Pode comprar agora: " + number(info.units())
-                + " • Comprados hoje: " + number(info.daily() - info.remaining()) + " de " + number(info.daily())
-                + (why.isEmpty() ? "" : " • " + why);
+            String detail = (why.isEmpty() ? "Pode comprar agora: " + number(info.units()) : why)
+                + " • Hoje " + number(info.daily() - info.remaining()) + "/" + number(info.daily());
             boolean canBuy = info.units() >= qty;
             String quote = "Comprar " + pack + " por " + tokens(entry.cost())
                 + (physical ? " • Requer espaço no inventário" : " • Entrada virtual")
                 + " • Saldo após a compra: " + tokens(Math.max(0, a.tokens - entry.cost()));
             page.add(slot, icon, price, detail, canBuy ? () -> confirm(entry.id(), quote, "loja") : null,
-                canBuy ? GREEN : GOLD);
+                canBuy ? GREEN : CORAL);
             // Phone buttons hide their description until hovered. Keep the quote visible.
             if (canBuy) {
               var card = page.cards.removeLast();
@@ -397,8 +401,7 @@ final class Menus {
             }
           }
         }
-        page.add(3, Items.BARREL, "Ver cesto", basket, () -> go("cesto"));
-        page.add(16, Items.ANVIL, "Evoluir vara", "Use fichas na vara da mão principal", () -> go("vara"));
+
       }
       default -> {
         boolean active = game.casts.containsKey(p);
@@ -442,7 +445,11 @@ final class Menus {
         page.add(20, Items.COMPASS, "Atualizar", "Ver o saldo de agora", () -> go("menu"));
       }
     }
-    if (!name.equals("menu")) page.add(26, Items.ARROW, "Voltar", "Pesca", () -> go("menu"));
+    if (!name.equals("menu")) {
+      page.add(26, Items.ARROW, "Pesca", "Menu principal", () -> go("menu"));
+      // Long catalogs can paginate. Keep the return action with the summary.
+      if (page.cards.size() > 8) page.cards.add(1, page.cards.removeLast());
+    }
     return page;
   }
 }

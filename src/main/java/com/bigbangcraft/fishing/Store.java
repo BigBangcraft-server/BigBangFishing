@@ -162,7 +162,7 @@ final class Store {
               throw new IllegalStateException("Conta incompleta " + file);
           }
           Account a = JSON.fromJson(raw, Account.class);
-          if (a.revision < 1
+          if (a.revision < 1 || a.catchCycles < 0 || a.catchCycles > a.revision
               || (a.xp != null && a.xp < 0)
               || a.tokens < 0
               || a.paid < 0

@@ -6,6 +6,8 @@ final class Account {
   record Order(UUID receipt, String offer, long amount, long cost, String date) {}
 
   long revision, tokens;
+  // Old saves start at zero. Only differences since a menu opened are used.
+  long catchCycles;
   // Legacy 0.1 values are preserved for audit only. Only size is used on the account.
   Long xp;
   Map<String, Integer> basket = new TreeMap<>(), levels = new TreeMap<>();

@@ -49,6 +49,47 @@ class ShopTest {
   }
 
   @Test
+  void quoteSurvivesOnlyCatchesAndNeverRepeats() {
+    db.edit(a, n -> n.tokens = 1042);
+    var quote = db.get(a);
+    Rod rod = db.rod(rodId);
+    var session = new Session(rodId);
+    for (int i = 0; i < r.seconds * 3; ++i) session.advance(db, r, a, new Random(5));
+    restart();
+    shop.buyQuoted(a, quote, "tokens", rod, s -> {});
+    assertEquals(3, db.get(a).count());
+    assertEquals(1042, db.get(a).tokens);
+    for (int i = 0; i < 2; ++i) shop.buyQuoted(a, quote, "dungeon", rod, s -> {});
+    assertEquals(442, db.get(a).tokens);
+    assertEquals(1, attempts);
+    assertEquals(1, delivered.size());
+    assertEquals(1, db.get(a).expeditionTickets);
+    var stale = db.get(a);
+    db.edit(a, n -> n.tokens++);
+    db.edit(a, n -> n.tokens--);
+    shop.buyQuoted(a, stale, "safari", db.rod(rodId), s -> {});
+    assertEquals(1, attempts);
+    shop.buyQuoted(a, db.get(a), "dungeon", db.rod(rodId), s -> {});
+    assertEquals(1, attempts);
+  }
+
+  @Test
+  void staleSealOrOtherRodCannotSpendAfterCatch() {
+    db.edit(a, n -> n.tokens = 500);
+    var quote = db.get(a);
+    var rod = db.rod(rodId);
+    var other = db.createRod();
+    var session = new Session(other.id);
+    for (int i = 0; i < r.seconds; i++) session.advance(db, r, a, new Random(6));
+    shop.buyQuoted(a, quote, "speed", rod, s -> {});
+    assertEquals(500, db.get(a).tokens);
+    db.rotate(rod, UUID.randomUUID());
+    shop.buyQuoted(a, db.get(a), "extra", rod, s -> {});
+    assertEquals(500, db.get(a).tokens);
+    assertTrue(db.rod(rodId).levels.isEmpty());
+  }
+
+  @Test
   void isolatedOnlineTimeAndStorage() {
     var session = new Session(rodId);
     var rng = new Random(7);

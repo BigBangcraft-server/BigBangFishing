@@ -94,6 +94,41 @@ final class ShopLab {
             new Rules.Offer("pesca_safari", true, "safari", null, 2, 101),
             new Rules.Offer("bilhete", true, "item", Rules.TICKET, 2, 211),
             new Rules.Offer("unitario", true, "item", Rules.TICKET, 1, 77));
+    var first = h.makeMockServerPlayerInLevel();
+    var buyer = first.getUUID();
+    g.db.edit(buyer, n -> n.tokens = 312);
+    RodItems.give(g.db, first);
+    var active = RodItems.selected(g.db, first);
+    Runnable catchFish = () -> {
+      var session = new Session(active.id);
+      session.elapsed = g.db.rod(active.id).period(g.rules) - 1;
+      session.advance(g.db, g.rules, buyer, new Random(17), 11000);
+    };
+    h.runAfterDelay(14, () -> cmd.performPrefixedCommand(first.createCommandSourceStack(), "pesca loja"));
+    h.runAfterDelay(20, () -> { catchFish.run(); click(first, 14); });
+    h.runAfterDelay(26, () -> { catchFish.run(); click(first, 11); });
+    h.runAfterDelay(32, () -> {
+      h.assertTrue(first.getInventory().countItem(ticket) == 2 && g.db.get(buyer).tokens == 101
+          && g.db.get(buyer).pending == null, "primeira compra Dungeon durante captura");
+      cmd.performPrefixedCommand(first.createCommandSourceStack(), "pesca loja");
+    });
+    h.runAfterDelay(38, () -> click(first, 12));
+    h.runAfterDelay(44, () -> { catchFish.run(); click(first, 11); });
+    h.runAfterDelay(50, () -> {
+      var state = new Store(g.db.dir).get(buyer);
+      h.assertTrue(state.tokens == 0 && state.catchCycles == 3 && state.pending == null
+          && state.tickets == 2 && state.expeditionTickets == 2 && tickets(g, buyer) == 2
+          && first.getInventory().countItem(ticket) == 2, "entregas únicas durante capturas");
+      cmd.performPrefixedCommand(first.createCommandSourceStack(), "pesca loja");
+      Fishing.LOG.info("LOJA PRIMEIRA OK • 3 ciclos, 312 → 101 → 0, Dungeon 2, Safári 2");
+    });
+    h.runAfterDelay(56, () -> {
+      var menu = first.containerMenu;
+      click(first, 15);
+      h.assertTrue(menu == first.containerMenu && g.db.get(buyer).pending == null
+          && g.db.get(buyer).tokens == 0 && first.getInventory().countItem(ticket) == 2,
+          "oferta unitária sem saldo não reserva nem emite");
+    });
     var before = g.rules;
     g.server
         .getPlayerList()
@@ -112,6 +147,7 @@ final class ShopLab {
           Fishing.LOG.info(
               "LOJA real • ticket={} Safári={} teto={}", ticket, tickets(g, id), g.capacity(id));
           for (int i = 0; i < 36; i++) inv.setItem(i, new ItemStack(Items.STONE, 64));
+          inv.setItem(34, ItemStack.EMPTY);
           inv.setItem(35, ItemStack.EMPTY);
         });
     h.runAfterDelay(
@@ -123,7 +159,13 @@ final class ShopLab {
               p.containerMenu.getSlot(15).getItem().getHoverName().getString().contains("Ticket"),
               "nova oferta");
         });
-    h.runAfterDelay(20, () -> click(p, 14));
+    h.runAfterDelay(20, () -> {
+      var menu = p.containerMenu;
+      click(p, 14);
+      h.assertTrue(menu != p.containerMenu, "confirmação aberta com duas vagas");
+      inv.setItem(34, new ItemStack(Items.STONE, 64));
+      inv.setItem(35, new ItemStack(Items.STONE, 64));
+    });
     h.runAfterDelay(26, () -> click(p, 11));
     h.runAfterDelay(
         32,
@@ -133,7 +175,7 @@ final class ShopLab {
               a.tokens == 1000 && a.pending == null && inv.countItem(ticket) == 0,
               "lote recusado sem cobrança nem entrega parcial");
           Fishing.LOG.info(
-              "LOJA 1 vaga para lote de 2 • fichas={} itens={}", a.tokens, inv.countItem(ticket));
+              "LOJA inventário cheio ao confirmar lote de 2 • fichas={} itens={}", a.tokens, inv.countItem(ticket));
           inv.setItem(35, new ItemStack(Items.STONE, 64));
           // Drop the first successful response of each service, after the real provider commits.
           var live = g.shop.gateway;
@@ -156,7 +198,7 @@ final class ShopLab {
                                 o.receipt(),
                                 o.amount(),
                                 result);
-                            if (result == Shop.Result.OK && lost.add(o.offer() + o.amount()))
+                            if (owner.equals(id) && result == Shop.Result.OK && lost.add(o.offer() + o.amount()))
                               return Shop.Result.UNKNOWN;
                             return result;
                           });
