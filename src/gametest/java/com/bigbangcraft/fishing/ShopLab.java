@@ -153,10 +153,19 @@ final class ShopLab {
     h.runAfterDelay(
         14,
         () -> {
+          // Joining mods may deliver a starter item after the inventory setup.
+          inv.setItem(34, ItemStack.EMPTY);
+          inv.setItem(35, ItemStack.EMPTY);
+          var cards = new Menus(g, p).build("loja").cards;
+          Fishing.LOG.info("LOJA celular • {}", cards);
+          for (var label : List.of("2 Ingressos de Safári", "2 Ingressos de Dungeon", "1 Ingresso de Dungeon")) {
+            h.assertTrue(cards.stream().anyMatch(card -> card.get("label").equals("Comprar " + label)
+                && card.get("description").contains(label)), "celular: " + label);
+          }
           cmd.performPrefixedCommand(p.createCommandSourceStack(), "pesca loja");
           h.assertTrue(p.containerMenu instanceof ChestMenu, "menu");
           h.assertTrue(
-              p.containerMenu.getSlot(15).getItem().getHoverName().getString().contains("Ticket"),
+              p.containerMenu.getSlot(15).getItem().getHoverName().getString().contains("1 Ingresso de Dungeon"),
               "nova oferta");
         });
     h.runAfterDelay(20, () -> {
@@ -252,6 +261,26 @@ final class ShopLab {
                   && a.pending == null
                   && inv.countItem(ticket) == 2,
               "2 tickets, um débito");
+          first.closeContainer();
+          var bag = first.getInventory();
+          for (int slot = 0; slot < 36; slot++) {
+            if (!bag.getItem(slot).is(ticket)) continue;
+            var held = bag.getItem(bag.selected);
+            bag.setItem(bag.selected, bag.getItem(slot));
+            bag.setItem(slot, held);
+            break;
+          }
+          try {
+            var api = Class.forName("com.bigbangcraft.dungeon.DungeonApi");
+            var redeem = api.getMethod("redeemTicket", ServerPlayer.class, String.class);
+            h.assertTrue(!(boolean) redeem.invoke(null, first, "inexistente")
+                && bag.countItem(ticket) == 2, "mapa inválido preserva ingresso");
+            h.assertTrue((boolean) redeem.invoke(null, first, "farol")
+                && bag.countItem(ticket) == 1 && tickets(g, buyer) == 2, "chave sem gastar Safári");
+            Fishing.LOG.info("LOJA troca confirmada • {}", first.getMainHandItem().getHoverName().getString());
+          } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException(error);
+          }
           // No receipt may be reissued even if the item is no longer in the inventory.
           inv.setItem(34, ItemStack.EMPTY);
           inv.setItem(35, ItemStack.EMPTY);

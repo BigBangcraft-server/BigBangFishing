@@ -336,7 +336,7 @@ final class Menus {
               13,
               Items.CLOCK,
               "Consultar entrega",
-              a.pending.offer() + " • " + a.pending.receipt(),
+              Rules.Offer.destination(a.pending.offer()) + " • " + a.pending.receipt(),
               () -> {
                 Fishing.tell(p, shop.retry(id, s -> Fishing.tell(p, s)));
                 go("loja");
@@ -370,11 +370,13 @@ final class Menus {
             boolean physical = entry.provider().equals("dungeon");
             var icon = physical ? Items.BOOK : Items.MAP;
             int qty = entry.quantity();
-            String unit = physical ? (qty == 1 ? "Ticket" : "Tickets") : (qty == 1 ? "Ingresso" : "Ingressos");
-            String pack = qty + " " + unit + (physical ? " de Expedição" : " de Safári");
+            String pack = entry.pack();
+            String use = physical
+                ? "Use na mão principal para obter a chave • Exige acesso à Dungeon"
+                : "Entrada virtual em /safari";
             String price = pack + " • " + tokens(entry.cost());
             if (!entry.enabled() || !shop.open(entry.provider())) {
-              page.add(slot, icon, price, "Indisponível", null, CORAL);
+              page.add(slot, icon, price, "Indisponível • " + use, null, CORAL);
               continue;
             }
             var info = shop.availability(a, entry, free);
@@ -384,10 +386,10 @@ final class Menus {
               why = "§4Saldo insuficiente§r • " + (info.missing() == 1 ? "Falta " : "Faltam ") + tokens(info.missing());
             else if (info.noRoom()) why = "Libere " + qty + (qty == 1 ? " vaga" : " vagas");
             String detail = (why.isEmpty() ? "Pode comprar agora: " + number(info.units()) : why)
-                + " • Hoje " + number(info.daily() - info.remaining()) + "/" + number(info.daily());
+                + " • Hoje " + number(info.daily() - info.remaining()) + "/" + number(info.daily()) + " • " + use;
             boolean canBuy = info.units() >= qty;
             String quote = "Comprar " + pack + " por " + tokens(entry.cost())
-                + (physical ? " • Requer espaço no inventário" : " • Entrada virtual")
+                + (physical ? " • Requer espaço no inventário" : "") + " • " + use
                 + " • Saldo após a compra: " + tokens(Math.max(0, a.tokens - entry.cost()));
             page.add(slot, icon, price, detail, canBuy ? () -> confirm(entry.id(), quote, "loja") : null,
                 canBuy ? GREEN : CORAL);
@@ -396,7 +398,7 @@ final class Menus {
               var card = page.cards.removeLast();
               page.cards.add(Map.of("id", "info_" + slot, "label", price, "description", detail,
                   "icon", card.get("icon")));
-              page.cards.add(Map.of("id", card.get("id"), "label", "Comprar " + qty + " " + unit,
+              page.cards.add(Map.of("id", card.get("id"), "label", "Comprar " + pack,
                   "description", quote, "icon", card.get("icon")));
             }
           }

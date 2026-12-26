@@ -195,7 +195,11 @@ final class Shop {
                       });
                   tell.accept(
                       result == Result.OK
-                          ? "Entrega confirmada."
+                          ? switch (order.offer()) {
+                            case "dungeon" -> "Ingresso de Dungeon entregue. Use na mão principal para obter a chave.";
+                            case "safari" -> "Ingresso de Safári creditado. Confira em /safari.";
+                            default -> "Entrega confirmada.";
+                          }
                           : result == Result.FULL
                               ? "Inventário cheio. Nenhuma ficha cobrada."
                               : "Entrega indisponível. Saldo preservado.");

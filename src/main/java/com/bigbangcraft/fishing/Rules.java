@@ -37,8 +37,16 @@ final class Rules {
       return "item".equals(type) ? "dungeon" : "safari";
     }
 
-    String label() {
-      return "item".equals(type) ? "Ticket de Expedição" : "Ingresso de Safári";
+    String pack() {
+      return quantity + (quantity == 1 ? " Ingresso" : " Ingressos") + " de " + destination(provider());
+    }
+
+    static String destination(String provider) {
+      return switch (provider) {
+        case "dungeon" -> "Dungeon";
+        case "safari" -> "Safári";
+        default -> provider;
+      };
     }
   }
 
