@@ -9,7 +9,7 @@ plugins {
 }
 group = 'com.bigbangcraft'
 def pilotBuild = project.hasProperty('pilot')
-version = pilotBuild ? '0.3.5+piloto.1' : '0.3.5'
+version = pilotBuild ? '0.3.5+piloto.1' : '0.3.6'
 
 repositories { mavenCentral() }
 

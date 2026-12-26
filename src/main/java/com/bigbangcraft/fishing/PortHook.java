@@ -12,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 /** Vanilla wire type and flight. At the surface we never run the vanilla fishing timer. */
 final class PortHook extends FishingHook {
   final UUID serial;
+  long manualAt;
   private BlockPos water;
 
   PortHook(ServerPlayer player, UUID serial) {
