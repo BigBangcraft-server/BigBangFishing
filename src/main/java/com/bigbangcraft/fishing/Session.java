@@ -10,6 +10,16 @@ final class Session {
     this.rodId = rodId;
   }
 
+  long manualAt;
+  record Catch(String cycle, long at, boolean rare, Boolean extraRare) {}
+  private Catch settled;
+
+  Catch takeCatch() {
+    Catch result = settled;
+    settled = null;
+    return result;
+  }
+
   int elapsed, ticks, indicator;
   static final String FULL = "Cesto cheio: pesca pausada";
   static final String RESUME = "Você voltou a pescar";
@@ -22,6 +32,7 @@ final class Session {
   String advance(Store db, Rules rules, UUID id, RandomGenerator rng, int capacity) {
     Account a = db.get(id);
     Rod rod = db.rod(rodId);
+    if (a.pending != null || full || a.count() >= capacity) manualAt = 0;
     if (a.pending != null) return "";
     if (a.count() >= capacity) {
       elapsed = 0;
@@ -47,6 +58,12 @@ final class Session {
           n.catchCycles = Math.incrementExact(n.catchCycles);
           current.xp = Math.incrementExact(current.xp);
         });
+    long at = System.currentTimeMillis();
+    if (manualAt > 0 && at >= manualAt && at - manualAt <= 30_000) {
+      settled = new Catch(rodId + ":" + db.get(id).catchCycles, at,
+          rules.fish.get(key).rare(), extra ? rules.fish.get(bonus).rare() : null);
+    }
+    manualAt = 0;
     if (db.get(id).count() >= capacity) {
       full = true;
       return FULL;

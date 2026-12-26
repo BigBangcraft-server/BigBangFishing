@@ -118,7 +118,12 @@ public final class Fishing implements ModInitializer {
         if (now - lastUse.getOrDefault(p.getUUID(), now - 4) < 4) return true;
         lastUse.put(p.getUUID(), now);
         if (casts.containsKey(p)) toggle(p, false);
-        else if (allowed(p, "usar", 0)) toggle(p, true);
+        else if (allowed(p, "usar", 0)) {
+          toggle(p, true);
+          var hook = casts.get(p);
+          if (hook != null && !PILOT && !p.isCreative() && !p.hasPermissions(2))
+            hook.manualAt = System.currentTimeMillis();
+        }
         else tell(p, "Sem permissão.");
         return true;
       }
@@ -261,6 +266,8 @@ public final class Fishing implements ModInitializer {
     RodItems.activate(db, p, rod);
     var session = new Session(rod.id);
     sessions.put(p, session);
+    var cast = casts.get(p);
+    if (cast != null) session.manualAt = cast.manualAt;
     var a = db.get(p.getUUID());
     session.full = a.count() >= capacity(p.getUUID());
     notifyPlayer(p, session.full ? Session.FULL : START);
@@ -295,6 +302,9 @@ public final class Fishing implements ModInitializer {
         if (++session.ticks == 20) {
           session.ticks = 0;
           String msg = session.advance(db, rules, p.getUUID(), random, capacity(p.getUUID()));
+          var catchResult = session.takeCatch();
+          if (catchResult != null && !p.isCreative() && !p.hasPermissions(2))
+            FishingRanks.publish(server, p.getUUID(), catchResult);
           if (!msg.isEmpty()) {
             session.indicator = 0;
             notifyPlayer(p, msg);
